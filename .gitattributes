@@ -1,0 +1,5 @@
+# Treat package artifacts and indices as binary.
+*.apk binary
+*.apk.* binary
+APKINDEX.tar.gz binary
+APKINDEX.tar.gz.sig binary

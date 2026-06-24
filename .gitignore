@@ -1,0 +1,5 @@
+# transient upstream artifact dropped at root during regeneration
+/x-cmd_*_all.apk
+
+# macOS
+.DS_Store
