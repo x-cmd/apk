@@ -154,7 +154,7 @@ jobs:
           printf "Name:           zhhz\nVersion:        0.8.4\nRelease:        1\nSummary:        Chinese converter\nLicense:        Apache-2.0\nURL:            https://github.com/ljh-sh/zhhz\nAutoReqProv:    no\n\n%%description\nChinese converter.\n\n%%prep\n%%build\n%%install\nmkdir -p %%{buildroot}%%{_bindir}\ninstall -m 0755 %%{_sourcedir}/zhhz %%{buildroot}%%{_bindir}/zhhz\n\n%%files\n%%{_bindir}/zhhz\n\n%%changelog\n" > BUILD/zhhz.spec
           rpmbuild --define "_topdir $PWD" -bb BUILD/zhhz.spec
           mkdir -p rel
-          find $PWD/top/RPMS -name '*.rpm' -exec cp {} rel/ \;
+          find $PWD/RPMS -name '*.rpm' -exec cp {} rel/ \;
       - name: 生成索引（包在 release 目录）
         run: |
           set -e
