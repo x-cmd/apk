@@ -187,9 +187,10 @@ jobs:
         run: |
           set -e
           # 模拟 worker：/Packages/... → release 目录
-          mkdir -p srv/Packages
-          cp rel/*.rpm srv/Packages/
-          cp -r idx/repodata srv/
+          # repodata 里的 location href 是相对仓库根的（如 Packages/x.rpm）
+          mkdir -p srv
+          cp -r idx/* srv/
+          ls -R srv | head -20
           (cd srv && python3 -m http.server 8000 >/dev/null 2>&1 &)
           sleep 2
           cat > /etc/yum.repos.d/zhhz.repo <<'EOF'
