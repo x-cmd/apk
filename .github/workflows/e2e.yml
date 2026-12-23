@@ -144,14 +144,15 @@ jobs:
       - name: 取上游 musl 产物并打包
         run: |
           set -e
-          mkdir -p src top/BUILD top/SOURCES top/RPMS
+          mkdir -p src top/SOURCES
+          mkdir -p top/BUILD
           curl -fsSL -o src/zhhz.tar.xz \
             https://github.com/ljh-sh/zhhz/releases/download/v0.8.4/zhhz-x86_64-unknown-linux-musl.tar.xz
           tar xf src/zhhz.tar.xz -C src
           cp src/bin/zhhz top/SOURCES/zhhz
-          cd top/BUILD
-          printf "Name:           zhhz\nVersion:        0.8.4\nRelease:        1\nSummary:        Chinese converter\nLicense:        Apache-2.0\nURL:            https://github.com/ljh-sh/zhhz\nBuildArch:      noarch\nAutoReqProv:    no\n\n%%description\nChinese converter.\n\n%%prep\n%%build\n%%install\nmkdir -p %%{buildroot}%%{_bindir}\ninstall -m 0755 %%{_sourcedir}/zhhz %%{buildroot}%%{_bindir}/zhhz\n\n%%files\n%%{_bindir}/zhhz\n\n%%changelog\n" > zhhz.spec
-          rpmbuild --define "_topdir $PWD/top" -bb zhhz.spec
+          cd top
+          printf "Name:           zhhz\nVersion:        0.8.4\nRelease:        1\nSummary:        Chinese converter\nLicense:        Apache-2.0\nURL:            https://github.com/ljh-sh/zhhz\nBuildArch:      noarch\nAutoReqProv:    no\n\n%%description\nChinese converter.\n\n%%prep\n%%build\n%%install\nmkdir -p %%{buildroot}%%{_bindir}\ninstall -m 0755 %%{_sourcedir}/zhhz %%{buildroot}%%{_bindir}/zhhz\n\n%%files\n%%{_bindir}/zhhz\n\n%%changelog\n" > BUILD/zhhz.spec
+          rpmbuild --define "_topdir $PWD" -bb BUILD/zhhz.spec
           mkdir -p rel
           find $PWD/top/RPMS -name '*.rpm' -exec cp {} rel/ \;
       - name: 生成索引（包在 release 目录）
