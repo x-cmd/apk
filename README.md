@@ -2,7 +2,7 @@
 
 > `https://www.x-cmd.com/apk/` — an Alpine (apk) package repository
 > serving the official **x-cmd** package and the ecosystem's own
-> packages (zhhz, …).
+> packages (zhhz, spinip, token-actuary, …).
 
 Add that URL to `/etc/apk/repositories` and `apk` can install x-cmd
 natively on Alpine Linux.
