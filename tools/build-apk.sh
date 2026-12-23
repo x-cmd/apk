@@ -26,6 +26,12 @@ for v in "$name" "$version" "$arch" "$url" "$sha" "$out"; do
 done
 : "${X_CMD_APK_SIGN_KEY:?缺少 X_CMD_APK_SIGN_KEY secret}"
 
+# 输出目录转绝对路径 —— 脚本内部会切目录，相对路径会失效
+case "$out" in
+  /*) ;;
+  *) out="$PWD/$out" ;;
+esac
+
 # abuild 只构建宿主架构的包 —— 架构不匹配它会直接跳过（不报错），所以要拦
 host_arch=$(apk --print-arch)
 [ "$host_arch" = "$arch" ] || {
