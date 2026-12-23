@@ -144,21 +144,40 @@ jobs:
       - name: 取上游 musl 产物并打包
         run: |
           set -e
-          mkdir -p src top/SOURCES
-          mkdir -p top/BUILD
+          mkdir -p src top/SOURCES top/BUILD rel
           curl -fsSL -o src/zhhz.tar.xz \
             https://github.com/ljh-sh/zhhz/releases/download/v0.8.4/zhhz-x86_64-unknown-linux-musl.tar.xz
           tar xf src/zhhz.tar.xz -C src
           cp src/bin/zhhz top/SOURCES/zhhz
-          cd top
-          printf "Name:           zhhz\nVersion:        0.8.4\nRelease:        1\nSummary:        Chinese converter\nLicense:        Apache-2.0\nURL:            https://github.com/ljh-sh/zhhz\nAutoReqProv:    no\n\n%%description\nChinese converter.\n\n%%prep\n%%build\n%%install\nmkdir -p %%{buildroot}%%{_bindir}\ninstall -m 0755 %%{_sourcedir}/zhhz %%{buildroot}%%{_bindir}/zhhz\n\n%%files\n%%{_bindir}/zhhz\n\n%%changelog\n" > BUILD/zhhz.spec
-          rpmbuild --define "_topdir $PWD" -bb BUILD/zhhz.spec
-          mkdir -p rel
-          find $PWD/RPMS -name '*.rpm' -exec cp {} rel/ \;
+          cat > top/BUILD/zhhz.spec <<'SPEC'
+          Name:           zhhz
+          Version:        0.8.4
+          Release:        1
+          Summary:        Chinese converter
+          License:        Apache-2.0
+          URL:            https://github.com/ljh-sh/zhhz
+          AutoReqProv:    no
+
+          %description
+          Chinese converter.
+
+          %prep
+          %build
+          %install
+          mkdir -p %{buildroot}%{_bindir}
+          install -m 0755 %{_sourcedir}/zhhz %{buildroot}%{_bindir}/zhhz
+
+          %files
+          %{_bindir}/zhhz
+
+          %changelog
+          SPEC
+          rpmbuild --define "_topdir $PWD/top" -bb top/BUILD/zhhz.spec
+          find "$PWD/top/RPMS" -name '*.rpm' -exec cp {} rel/ \;
       - name: 生成索引（包在 release 目录）
         run: |
           set -e
-          mkdir -p rel idx
+          mkdir -p idx
           # 索引在 idx/，包在 rel/ —— 模拟"索引在仓、包在 release"
           cp rel/*.rpm idx/
           cd idx
