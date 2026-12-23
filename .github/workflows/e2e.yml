@@ -20,7 +20,7 @@ jobs:
     container: public.ecr.aws/docker/library/alpine:latest
     steps:
       - name: 装工具
-        run: apk add --no-cache abuild build-base openssl xz python3 >/dev/null 2>&1
+        run: apk add --no-cache abuild build-base openssl xz python3 git curl >/dev/null 2>&1
       - name: 取源码
         run: |
           git init -q .
@@ -31,9 +31,8 @@ jobs:
         run: |
           set -e
           mkdir -p src
-          gh api -H "Accept: application/octet-stream" \
-            "/repos/ljh-sh/zhhz/releases/assets/$(gh api /repos/ljh-sh/zhhz/releases/tags/v0.8.4 --jq '.assets[]|select(.name=="zhhz-x86_64-unknown-linux-musl.tar.xz")|.id')" \
-            > src/zhhz.tar.xz
+          curl -fsSL -o src/zhhz.tar.xz \
+            https://github.com/ljh-sh/zhhz/releases/download/v0.8.4/zhhz-x86_64-unknown-linux-musl.tar.xz
           sha256sum src/zhhz.tar.xz
       - name: 打包
         run: |
@@ -75,9 +74,8 @@ jobs:
         run: |
           set -e
           mkdir -p src pkg/DEBIAN pkg/usr/bin
-          gh api -H "Accept: application/octet-stream" \
-            "/repos/ljh-sh/zhhz/releases/assets/$(gh api /repos/ljh-sh/zhhz/releases/tags/v0.8.4 --jq '.assets[]|select(.name=="zhhz-x86_64-unknown-linux-musl.tar.xz")|.id')" \
-            > src/zhhz.tar.xz
+          curl -fsSL -o src/zhhz.tar.xz \
+            https://github.com/ljh-sh/zhhz/releases/download/v0.8.4/zhhz-x86_64-unknown-linux-musl.tar.xz
           tar xf src/zhhz.tar.xz -C src
           cp src/bin/zhhz pkg/usr/bin/zhhz
           cat > pkg/DEBIAN/control <<'EOF'
@@ -133,7 +131,7 @@ jobs:
     container: quay.io/fedora/fedora:41
     steps:
       - name: 装工具
-        run: dnf install -y rpm-build createrepo_c python3 >/dev/null 2>&1
+        run: dnf install -y rpm-build createrepo_c python3 git >/dev/null 2>&1
       - name: 取源码
         run: |
           git init -q .
@@ -144,9 +142,8 @@ jobs:
         run: |
           set -e
           mkdir -p src BUILD SOURCES top
-          gh api -H "Accept: application/octet-stream" \
-            "/repos/ljh-sh/zhhz/releases/assets/$(gh api /repos/ljh-sh/zhhz/releases/tags/v0.8.4 --jq '.assets[]|select(.name=="zhhz-x86_64-unknown-linux-musl.tar.xz")|.id')" \
-            > src/zhhz.tar.xz
+          curl -fsSL -o src/zhhz.tar.xz \
+            https://github.com/ljh-sh/zhhz/releases/download/v0.8.4/zhhz-x86_64-unknown-linux-musl.tar.xz
           tar xf src/zhhz.tar.xz -C src
           cp src/bin/zhhz SOURCES/zhhz
           cd BUILD
