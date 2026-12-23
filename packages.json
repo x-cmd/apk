@@ -1,0 +1,5 @@
+{
+  "apk": {
+    "noarch/x-cmd-0.9.9-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/x-cmd-0.9.9-r0.apk"
+  }
+}
