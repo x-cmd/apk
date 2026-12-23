@@ -1,0 +1,152 @@
+# 发布一个 apk 包，并把索引指到 release 里的包。
+#
+# 触发：只有 workflow_dispatch（需要 write 权限，陌生人触发不了）
+#      —— 不用 issue_comment / pull_request_target（公开仓里任何人都能触发，那等于把钥匙摆在陌生人面前）
+#
+# 零 uses: —— 不用任何 action（含自家的），也没有第三方供应链面；
+# workflow 就是纯 shell，人人可读可审。
+#
+# 流程：
+#   1. 从上游 release 取 musl 静态产物（Alpine 只认 musl）
+#   2. 在 alpine 容器里打成签名的 .apk
+#   3. 上传到本仓的 release（tag = 包名-版本）—— **包不进 git 仓**
+#   4. 生成索引：pkgname-spec 指向 release 里的绝对 URL
+#   5. 签名索引并提交
+#
+# 密钥：environment 级 secret X_CMD_APK_SIGN_KEY（RSA 私钥，PEM）
+#      签名 job 声明 environment: signing → 可在仓库设置里加"required reviewers"当人工闸门
+name: publish-apk
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "包名（也是 release 里的文件名前缀）"
+        required: true
+        default: zhhz
+      version:
+        description: "包版本（对应上游 release 的 tag）"
+        required: true
+        default: 0.8.4
+      upstream_repo:
+        description: "上游仓（owner/repo），取它的 release 资产"
+        required: true
+        default: ljh-sh/zhhz
+      asset_x64:
+        description: "x86_64 架构的上游资产名"
+        required: true
+        default: zhhz-x86_64-unknown-linux-musl.tar.xz
+      asset_arm64:
+        description: "aarch64 架构的上游资产名"
+        required: true
+        default: zhhz-aarch64-unknown-linux-musl.tar.xz
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: signing
+    permissions:
+      contents: write
+    steps:
+      - name: 取源码（代替 actions/checkout）
+        run: |
+          git init -q .
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth=1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: 取上游资产与校验和
+        run: |
+          set -e
+          mkdir -p dist/upstream
+          for a in "${{ inputs.asset_x64 }}" "${{ inputs.asset_arm64 }}"; do
+            url="https://github.com/${{ inputs.upstream_repo }}/releases/download/v${{ inputs.version }}/$a"
+            gh api -H "Accept: application/octet-stream" \
+              "/repos/${{ inputs.upstream_repo }}/releases/assets/$(gh api "/repos/${{ inputs.upstream_repo }}/releases/tags/v${{ inputs.version }}" --jq ".assets[]|select(.name==\"$a\")|.id")" \
+              > "dist/upstream/$a"
+          done
+          cd dist/upstream && sha256sum *.tar.xz > SHA256SUMS && cat SHA256SUMS
+
+      - name: 拉 alpine 镜像（两个架构各一个）
+        run: |
+          set -e
+          # abuild 只构建宿主架构的包 → 两个架构各用一个对应架构的容器
+          docker pull --platform linux/amd64 alpine:latest
+          docker pull --platform linux/arm64 alpine:latest
+
+      - name: 打包（x86_64）
+        run: |
+          set -e
+          docker run --rm --platform linux/amd64 \
+            -e X_CMD_APK_SIGN_KEY="$X_CMD_APK_SIGN_KEY" \
+            -v "$PWD/dist:/dist" -v "$PWD/tools:/tools:ro" \
+            alpine:latest sh -c '
+              apk update >/dev/null 2>&1
+              apk add --no-cache abuild build-base openssl xz >/dev/null 2>&1
+              sha=$(grep " $(basename $1)" /dist/upstream/SHA256SUMS | cut -d" " -f1)
+              sh /tools/build-apk.sh "$2" "$3" x86_64 \
+                 "file:///dist/upstream/$1" "$sha" /dist/rel
+            ' -- "${{ inputs.asset_x64 }}" "${{ inputs.package }}" "${{ inputs.version }}"
+
+      - name: 打包（aarch64）
+        run: |
+          set -e
+          docker run --rm --platform linux/arm64 \
+            -e X_CMD_APK_SIGN_KEY="$X_CMD_APK_SIGN_KEY" \
+            -v "$PWD/dist:/dist" -v "$PWD/tools:/tools:ro" \
+            alpine:latest sh -c '
+              apk update >/dev/null 2>&1
+              apk add --no-cache abuild build-base openssl xz >/dev/null 2>&1
+              sha=$(grep " $(basename $1)" /dist/upstream/SHA256SUMS | cut -d" " -f1)
+              sh /tools/build-apk.sh "$2" "$3" aarch64 \
+                 "file:///dist/upstream/$1" "$sha" /dist/rel
+            ' -- "${{ inputs.asset_arm64 }}" "${{ inputs.package }}" "${{ inputs.version }}"
+
+      - name: 上传到 release（包不进 git 仓）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          tag="${{ inputs.package }}-${{ inputs.version }}"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
+                 --title "${{ inputs.package }} ${{ inputs.version }}" \
+                 --notes "由 publish-apk workflow 构建的 apk 包"
+          gh release upload "$tag" dist/rel/*.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | "\(.name) \(.size)"'
+
+      - name: 生成并签名索引
+        run: |
+          set -e
+          # 每个架构一份索引，pkgname-spec 指向 release 里的绝对 URL
+          for arch in x86_64 aarch64; do
+            mkdir -p "dist/idx/$arch"
+            cp dist/rel/*-$arch.apk "dist/idx/$arch/"
+          done
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/${{ inputs.package }}-${{ inputs.version }}"
+          docker run --rm --platform linux/amd64 \
+            -e X_CMD_APK_SIGN_KEY="$X_CMD_APK_SIGN_KEY" \
+            -v "$PWD/dist:/dist" -v "$PWD/tools:/tools:ro" \
+            alpine:latest sh -c '
+              apk update >/dev/null 2>&1
+              apk add --no-cache openssl >/dev/null 2>&1
+              sh /tools/make-index.sh /dist/idx "$1"
+            ' -- "$base/\${name}-\${version}-\${arch}.apk"
+
+      - name: 提交索引
+        run: |
+          set -e
+          for arch in x86_64 aarch64; do
+            [ -f "dist/idx/$arch/APKINDEX.tar.gz" ] || continue
+            mkdir -p "$arch"
+            cp "dist/idx/$arch/APKINDEX.tar.gz" "$arch/"
+          done
+          git config user.name "edwinjhlee"
+          git config user.email "edwin.jh.lee@gmail.com"
+          git add "$arch"
+          git commit -m "索引：指向 ${{ inputs.package }}-${{ inputs.version }} 的 release" || exit 0
+          git push origin HEAD:main

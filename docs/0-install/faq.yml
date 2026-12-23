@@ -1,0 +1,105 @@
+id: x-apk-0-install
+
+<data>:
+  - name:
+      en: basics
+      cn: 基础概念
+    qa:
+      - id: what-is-this-repo
+        question:
+          en: What is this repo?
+          cn: 这个仓库是什么？
+        answer:
+          en: The official x-cmd APK (Alpine) repository, serving the x-cmd package across architectures. Hosted at https://www.x-cmd.com/apk/.
+          cn: 官方 x-cmd APK（Alpine）仓库，为 x-cmd 包提供多架构支持。地址：https://www.x-cmd.com/apk/。
+        confidence: 9
+        reference:
+          - docs/0-install/en.md
+          - docs/0-install/cn.md
+
+      - id: how-do-i-install
+        question:
+          en: How do I install x-cmd via APK?
+          cn: 如何通过 APK 安装 x-cmd？
+        answer:
+          en: Three steps: install the public key into /etc/apk/keys/, add the repository to /etc/apk/repositories, then `apk update && apk add x-cmd`.
+          cn: 三步：把公钥装进 /etc/apk/keys/，把仓库加进 /etc/apk/repositories，然后 `apk update && apk add x-cmd`。
+        confidence: 9
+        reference:
+          - docs/0-install/en.md
+
+      - id: why-public-key-file-name-matters
+        question:
+          en: Does the public key file name matter?
+          cn: 公钥的文件名有讲究吗？
+        answer:
+          en: Yes, decisively. apk looks the key up by file name in /etc/apk/keys/, not by content. It must be exactly `x-cmd-official-signkey.rsa.pub` — renaming it is the same as not installing it.
+          cn: 有，而且很关键。apk 按文件名在 /etc/apk/keys/ 里找公钥，不按内容。必须叫 `x-cmd-official-signkey.rsa.pub` —— 改名等于没装。
+        confidence: 9
+        reference:
+          - docs/0-install/en.md
+          - docs/2-security/en.md
+
+  - name:
+      en: verification
+      cn: 验证
+    qa:
+      - id: how-to-verify
+        question:
+          en: How do I verify the install worked?
+          cn: 怎么确认安装成功？
+        answer:
+          en: Run `x --version`. You should see `0.9.9` or newer.
+          cn: 跑 `x --version`，应该看到 `0.9.9` 或更新版本。
+        confidence: 9
+        reference:
+          - docs/0-install/en.md
+
+      - id: check-key-fingerprint
+        question:
+          en: How do I check the public key's fingerprint?
+          cn: 怎么核对公钥指纹？
+        answer:
+          en: `openssl rsa -pubin -in /etc/apk/keys/x-cmd-official-signkey.rsa.pub -noout -text`.
+          cn: `openssl rsa -pubin -in /etc/apk/keys/x-cmd-official-signkey.rsa.pub -noout -text`。
+        confidence: 9
+        reference:
+          - docs/2-security/en.md
+
+  - name:
+      en: troubleshooting
+      cn: 故障排查
+    qa:
+      - id: untrusted-signature-warning
+        question:
+          en: apk says "UNTRUSTED signature". Is it safe?
+          cn: apk 提示「UNTRUSTED signature」，安全吗？
+        answer:
+          en: Yes, expected — it means the public key is missing or misnamed. Install the key, then re-run `apk update`. Do not reach for --allow-untrusted: that removes signature protection entirely.
+          cn: 正常现象 —— 说明公钥没装或名字不对。装好公钥重跑 `apk update`。别用 --allow-untrusted：那等于彻底放弃签名保护。
+        confidence: 9
+        reference:
+          - docs/2-security/en.md
+
+      - id: which-architecture
+        question:
+          en: Which architecture do I get?
+          cn: 我拿到的是哪个架构的？
+        answer:
+          en: The repository serves an index per client architecture: x86_64, aarch64, armhf, armv7, x86, ppc64le, s390x, riscv64. apk picks the one matching your machine.
+          cn: 仓库按客户端架构各提供一份索引：x86_64、aarch64、armhf、armv7、x86、ppc64le、s390x、riscv64。apk 会自动挑跟你机器匹配的那份。
+        confidence: 9
+        reference:
+          - docs/3-stats/en.md
+
+      - id: alpine-version-requirement
+        question:
+          en: Which Alpine versions can use this repository?
+          cn: 哪些 Alpine 版本能用这个仓库？
+        answer:
+          en: The index is in v3 format, which requires apk-tools 3.x — Alpine 3.23 or newer. Alpine 3.19–3.22 ship apk-tools 2.14 and cannot read it.
+          cn: 索引是 v3 格式，要 apk-tools 3.x —— Alpine 3.23 及更新。3.19–3.22 带的是 apk-tools 2.14，读不了。
+        confidence: 9
+        reference:
+          - docs/1-packaging/en.md
+          - docs/2-security/en.md
