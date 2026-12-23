@@ -23,6 +23,7 @@ jobs:
         run: apk add --no-cache abuild build-base openssl xz python3 git curl >/dev/null 2>&1
       - name: 取源码
         run: |
+          git config --global --add safe.directory '*'
           git init -q .
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           git fetch -q --depth=1 origin "${{ github.sha }}"
@@ -40,20 +41,20 @@ jobs:
           sha=$(sha256sum src/zhhz.tar.xz | cut -d' ' -f1)
           openssl genrsa -out /tmp/k.rsa 2048 2>/dev/null
           export X_CMD_APK_SIGN_KEY="$(cat /tmp/k.rsa)"
-          sh tools/build-apk.sh zhhz 0.8.4 x86_64 file:///work/src/zhhz.tar.xz "$sha" /work/rel
+          sh tools/build-apk.sh zhhz 0.8.4 x86_64 file://$HOME/src/zhhz.tar.xz "$sha" $HOME/rel
       - name: 生成索引（包指向 release 目录）
         run: |
           set -e
           export X_CMD_APK_SIGN_KEY="$(cat /tmp/k.rsa)"
-          mkdir -p idx/x86_64
-          cp rel/*.apk idx/x86_64/
-          sh tools/make-index.sh /work/idx "http://127.0.0.1:8001/\${name}-\${version}-\${arch}.apk"
+          mkdir -p $HOME/idx/x86_64
+          cp $HOME/rel/*.apk $HOME/idx/x86_64/
+          sh tools/make-index.sh $HOME/idx "http://127.0.0.1:8001/\${name}-\${version}-\${arch}.apk"
       - name: 客户端安装
         run: |
           set -e
           openssl rsa -in /tmp/k.rsa -pubout -out /etc/apk/keys/x-cmd-official-signkey.rsa.pub 2>/dev/null
-          (cd /work/idx && python3 -m http.server 8000 >/dev/null 2>&1 &)
-          (cd /work/rel && python3 -m http.server 8001 >/dev/null 2>&1 &)
+          (cd $HOME/idx && python3 -m http.server 8000 >/dev/null 2>&1 &)
+          (cd $HOME/rel && python3 -m http.server 8001 >/dev/null 2>&1 &)
           sleep 3
           apk add --no-cache --repository http://127.0.0.1:8000 zhhz
           zhhz --help | head -2
@@ -66,6 +67,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq dpkg-dev apt-utils
       - name: 取源码
         run: |
+          git config --global --add safe.directory '*'
           git init -q .
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           git fetch -q --depth=1 origin "${{ github.sha }}"
@@ -90,19 +92,19 @@ jobs:
       - name: 生成索引（包在 release 目录）
         run: |
           set -e
-          mkdir -p rel
-          cp zhhz_0.8.4_amd64.deb rel/
+          mkdir -p $HOME/rel
+          cp zhhz_0.8.4_amd64.deb $HOME/rel/
           # Filename 是相对路径 → 客户端按 base + Filename 取包。
           # 这里 base 是 release 服务，仓（索引）也在同一服务下：
           #   /pool/main/z/zhhz/... 由 worker 映射到 release 资产。
-          mkdir -p idx/dists/stable/main/binary-amd64
+          mkdir -p $HOME/idx/dists/stable/main/binary-amd64
           printf 'Package: zhhz\nVersion: 0.8.4\nArchitecture: amd64\nMaintainer: x-cmd <admin@x-cmd.com>\nFilename: pool/main/z/zhhz/zhhz_0.8.4_amd64.deb\nSize: %s\nMD5sum: %s\nSHA256: %s\nHomepage: https://github.com/ljh-sh/zhhz\nDescription: Chinese converter\n' \
             "$(stat -c%s zhhz_0.8.4_amd64.deb)" \
             "$(md5sum zhhz_0.8.4_amd64.deb | cut -d' ' -f1)" \
             "$(sha256sum zhhz_0.8.4_amd64.deb | cut -d' ' -f1)" \
-            > idx/dists/stable/main/binary-amd64/Packages
-          gzip -9 -kf idx/dists/stable/main/binary-amd64/Packages
-          cd idx
+            > $HOME/idx/dists/stable/main/binary-amd64/Packages
+          gzip -9 -kf $HOME/idx/dists/stable/main/binary-amd64/Packages
+          cd $HOME/idx
           apt-ftparchive \
             -o APT::FTPArchive::Release::Origin=x-cmd \
             -o APT::FTPArchive::Release::Label=x-cmd \
@@ -115,10 +117,10 @@ jobs:
         run: |
           set -e
           # 模拟 worker：/pool/... → release 目录
-          mkdir -p /work/srv/pool/main/z/zhhz
-          cp /work/rel/zhhz_0.8.4_amd64.deb /work/srv/pool/main/z/zhhz/
-          cp -r /work/idx/dists /work/srv/
-          (cd /work/srv && python3 -m http.server 8000 >/dev/null 2>&1 &)
+          mkdir -p $HOME/srv/pool/main/z/zhhz
+          cp zhhz_0.8.4_amd64.deb $HOME/srv/pool/main/z/zhhz/
+          cp -r idx/dists $HOME/srv/
+          (cd $HOME/srv && python3 -m http.server 8000 >/dev/null 2>&1 &)
           sleep 2
           echo "deb [trusted=yes] http://127.0.0.1:8000/ stable main" | sudo tee /etc/apt/sources.list.d/zhhz.list
           sudo apt-get update -qq
@@ -134,6 +136,7 @@ jobs:
         run: dnf install -y rpm-build createrepo_c python3 git >/dev/null 2>&1
       - name: 取源码
         run: |
+          git config --global --add safe.directory '*'
           git init -q .
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           git fetch -q --depth=1 origin "${{ github.sha }}"
@@ -148,24 +151,24 @@ jobs:
           cp src/bin/zhhz SOURCES/zhhz
           cd BUILD
           printf "Name:           zhhz\nVersion:        0.8.4\nRelease:        1\nSummary:        Chinese converter\nLicense:        Apache-2.0\nURL:            https://github.com/ljh-sh/zhhz\nBuildArch:      noarch\nAutoReqProv:    no\n\n%%description\nChinese converter.\n\n%%prep\n%%build\n%%install\nmkdir -p %%{buildroot}%%{_bindir}\ninstall -m 0755 %%{_sourcedir}/zhhz %%{buildroot}%%{_bindir}/zhhz\n\n%%files\n%%{_bindir}/zhhz\n\n%%changelog\n" > zhhz.spec
-          rpmbuild --define "_topdir /work/top" -bb zhhz.spec
-          mkdir -p /work/rel
-          find /work/top/RPMS -name '*.rpm' -exec cp {} /work/rel/ \;
+          rpmbuild --define "_topdir $HOME/top" -bb zhhz.spec
+          mkdir -p $HOME/rel
+          find $HOME/top/RPMS -name '*.rpm' -exec cp {} $HOME/rel/ \;
       - name: 生成索引（包在 release 目录）
         run: |
           set -e
-          mkdir -p rel idx
-          cd idx
+          mkdir -p $HOME/rel $HOME/idx
+          cd $HOME/idx
           createrepo_c --database . ../rel
           ls repodata/
       - name: 客户端安装（包由 worker 映射）
         run: |
           set -e
           # 模拟 worker：/Packages/... → release 目录
-          mkdir -p /work/srv/Packages
-          cp /work/rel/*.rpm /work/srv/Packages/
-          cp -r /work/idx/repodata /work/srv/
-          (cd /work/srv && python3 -m http.server 8000 >/dev/null 2>&1 &)
+          mkdir -p $HOME/srv/Packages
+          cp $HOME/rel/*.rpm $HOME/srv/Packages/
+          cp -r $HOME/idx/repodata $HOME/srv/
+          (cd $HOME/srv && python3 -m http.server 8000 >/dev/null 2>&1 &)
           sleep 2
           cat > /etc/yum.repos.d/zhhz.repo <<'EOF'
           [zhhz]
