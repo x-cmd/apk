@@ -1,0 +1,181 @@
+# 实验：zhhz 在三个 Linux 包管理器里真装一遍。
+#
+# 触发：workflow_dispatch
+#
+# 每个生态一个 job：取上游 musl 产物 → 打包 → 建索引（指向 release 目录）→
+# 起本地 HTTP 服务当仓 → 客户端装 → 跑二进制。
+# "包在 release 目录、索引在仓目录" 的分离用两个目录模拟。
+name: e2e
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: apk
+    runs-on: ubuntu-24.04
+    container: public.ecr.aws/docker/library/alpine:latest
+    steps:
+      - name: 装工具
+        run: apk add --no-cache abuild build-base openssl xz python3 >/dev/null 2>&1
+      - name: 取源码
+        run: |
+          git init -q .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: 取上游 musl 产物
+        run: |
+          set -e
+          mkdir -p src
+          gh api -H "Accept: application/octet-stream" \
+            "/repos/ljh-sh/zhhz/releases/assets/$(gh api /repos/ljh-sh/zhhz/releases/tags/v0.8.4 --jq '.assets[]|select(.name=="zhhz-x86_64-unknown-linux-musl.tar.xz")|.id')" \
+            > src/zhhz.tar.xz
+          sha256sum src/zhhz.tar.xz
+      - name: 打包
+        run: |
+          set -e
+          sha=$(sha256sum src/zhhz.tar.xz | cut -d' ' -f1)
+          openssl genrsa -out /tmp/k.rsa 2048 2>/dev/null
+          export X_CMD_APK_SIGN_KEY="$(cat /tmp/k.rsa)"
+          sh tools/build-apk.sh zhhz 0.8.4 x86_64 file:///work/src/zhhz.tar.xz "$sha" /work/rel
+      - name: 生成索引（包指向 release 目录）
+        run: |
+          set -e
+          export X_CMD_APK_SIGN_KEY="$(cat /tmp/k.rsa)"
+          mkdir -p idx/x86_64
+          cp rel/*.apk idx/x86_64/
+          sh tools/make-index.sh /work/idx "http://127.0.0.1:8001/\${name}-\${version}-\${arch}.apk"
+      - name: 客户端安装
+        run: |
+          set -e
+          openssl rsa -in /tmp/k.rsa -pubout -out /etc/apk/keys/x-cmd-official-signkey.rsa.pub 2>/dev/null
+          (cd /work/idx && python3 -m http.server 8000 >/dev/null 2>&1 &)
+          (cd /work/rel && python3 -m http.server 8001 >/dev/null 2>&1 &)
+          sleep 3
+          apk add --no-cache --repository http://127.0.0.1:8000 zhhz
+          zhhz --help | head -2
+
+  deb:
+    name: deb
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 装工具
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq dpkg-dev apt-utils
+      - name: 取源码
+        run: |
+          git init -q .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: 取上游 musl 产物并打包
+        run: |
+          set -e
+          mkdir -p src pkg/DEBIAN pkg/usr/bin
+          gh api -H "Accept: application/octet-stream" \
+            "/repos/ljh-sh/zhhz/releases/assets/$(gh api /repos/ljh-sh/zhhz/releases/tags/v0.8.4 --jq '.assets[]|select(.name=="zhhz-x86_64-unknown-linux-musl.tar.xz")|.id')" \
+            > src/zhhz.tar.xz
+          tar xf src/zhhz.tar.xz -C src
+          cp src/bin/zhhz pkg/usr/bin/zhhz
+          cat > pkg/DEBIAN/control <<'EOF'
+          Package: zhhz
+          Version: 0.8.4
+          Architecture: amd64
+          Maintainer: x-cmd <admin@x-cmd.com>
+          Homepage: https://github.com/ljh-sh/zhhz
+          Description: Self-contained Simplified/Traditional Chinese converter
+          EOF
+          dpkg-deb --root-owner-group --build pkg zhhz_0.8.4_amd64.deb
+      - name: 生成索引（包在 release 目录）
+        run: |
+          set -e
+          mkdir -p rel
+          cp zhhz_0.8.4_amd64.deb rel/
+          # Filename 是相对路径 → 客户端按 base + Filename 取包。
+          # 这里 base 是 release 服务，仓（索引）也在同一服务下：
+          #   /pool/main/z/zhhz/... 由 worker 映射到 release 资产。
+          mkdir -p idx/dists/stable/main/binary-amd64
+          printf 'Package: zhhz\nVersion: 0.8.4\nArchitecture: amd64\nMaintainer: x-cmd <admin@x-cmd.com>\nFilename: pool/main/z/zhhz/zhhz_0.8.4_amd64.deb\nSize: %s\nMD5sum: %s\nSHA256: %s\nHomepage: https://github.com/ljh-sh/zhhz\nDescription: Chinese converter\n' \
+            "$(stat -c%s zhhz_0.8.4_amd64.deb)" \
+            "$(md5sum zhhz_0.8.4_amd64.deb | cut -d' ' -f1)" \
+            "$(sha256sum zhhz_0.8.4_amd64.deb | cut -d' ' -f1)" \
+            > idx/dists/stable/main/binary-amd64/Packages
+          gzip -9 -kf idx/dists/stable/main/binary-amd64/Packages
+          cd idx
+          apt-ftparchive \
+            -o APT::FTPArchive::Release::Origin=x-cmd \
+            -o APT::FTPArchive::Release::Label=x-cmd \
+            -o APT::FTPArchive::Release::Suite=stable \
+            -o APT::FTPArchive::Release::Codename=stable \
+            -o APT::FTPArchive::Release::Components=main \
+            -o APT::FTPArchive::Release::Architectures=amd64 \
+            release dists/stable > dists/stable/Release
+      - name: 客户端安装（包由 worker 映射）
+        run: |
+          set -e
+          # 模拟 worker：/pool/... → release 目录
+          mkdir -p /work/srv/pool/main/z/zhhz
+          cp /work/rel/zhhz_0.8.4_amd64.deb /work/srv/pool/main/z/zhhz/
+          cp -r /work/idx/dists /work/srv/
+          (cd /work/srv && python3 -m http.server 8000 >/dev/null 2>&1 &)
+          sleep 2
+          echo "deb [trusted=yes] http://127.0.0.1:8000/ stable main" | sudo tee /etc/apt/sources.list.d/zhhz.list
+          sudo apt-get update -qq
+          sudo apt-get install -y zhhz
+          zhhz --help | head -2
+
+  rpm:
+    name: rpm
+    runs-on: ubuntu-24.04
+    container: quay.io/fedora/fedora:41
+    steps:
+      - name: 装工具
+        run: dnf install -y rpm-build createrepo_c python3 >/dev/null 2>&1
+      - name: 取源码
+        run: |
+          git init -q .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: 取上游 musl 产物并打包
+        run: |
+          set -e
+          mkdir -p src BUILD SOURCES top
+          gh api -H "Accept: application/octet-stream" \
+            "/repos/ljh-sh/zhhz/releases/assets/$(gh api /repos/ljh-sh/zhhz/releases/tags/v0.8.4 --jq '.assets[]|select(.name=="zhhz-x86_64-unknown-linux-musl.tar.xz")|.id')" \
+            > src/zhhz.tar.xz
+          tar xf src/zhhz.tar.xz -C src
+          cp src/bin/zhhz SOURCES/zhhz
+          cd BUILD
+          printf "Name:           zhhz\nVersion:        0.8.4\nRelease:        1\nSummary:        Chinese converter\nLicense:        Apache-2.0\nURL:            https://github.com/ljh-sh/zhhz\nBuildArch:      noarch\nAutoReqProv:    no\n\n%%description\nChinese converter.\n\n%%prep\n%%build\n%%install\nmkdir -p %%{buildroot}%%{_bindir}\ninstall -m 0755 %%{_sourcedir}/zhhz %%{buildroot}%%{_bindir}/zhhz\n\n%%files\n%%{_bindir}/zhhz\n\n%%changelog\n" > zhhz.spec
+          rpmbuild --define "_topdir /work/top" -bb zhhz.spec
+          mkdir -p /work/rel
+          find /work/top/RPMS -name '*.rpm' -exec cp {} /work/rel/ \;
+      - name: 生成索引（包在 release 目录）
+        run: |
+          set -e
+          mkdir -p rel idx
+          cd idx
+          createrepo_c --database . ../rel
+          ls repodata/
+      - name: 客户端安装（包由 worker 映射）
+        run: |
+          set -e
+          # 模拟 worker：/Packages/... → release 目录
+          mkdir -p /work/srv/Packages
+          cp /work/rel/*.rpm /work/srv/Packages/
+          cp -r /work/idx/repodata /work/srv/
+          (cd /work/srv && python3 -m http.server 8000 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /etc/yum.repos.d/zhhz.repo <<'EOF'
+          [zhhz]
+          name=zhhz
+          baseurl=http://127.0.0.1:8000
+          enabled=1
+          gpgcheck=0
+          EOF
+          dnf install -y zhhz
+          zhhz --help | head -2
