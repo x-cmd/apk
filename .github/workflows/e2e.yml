@@ -159,8 +159,10 @@ jobs:
         run: |
           set -e
           mkdir -p rel idx
+          # 索引在 idx/，包在 rel/ —— 模拟"索引在仓、包在 release"
+          cp rel/*.rpm idx/
           cd idx
-          createrepo_c --database . ../rel
+          createrepo_c --database .
           ls repodata/
       - name: 客户端安装（包由 worker 映射）
         run: |
