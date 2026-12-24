@@ -3,9 +3,11 @@
     "aarch64/spinip-0.3.0-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/spinip-0.3.0-r0-aarch64.apk",
     "aarch64/spinip-0.4.1-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/spinip-0.4.1-r0-aarch64.apk",
     "aarch64/token-actuary-0.1.2-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/token-actuary-0.1.2-r0-aarch64.apk",
+    "aarch64/zhhz-0.8.4-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/zhhz-0.8.4-r0-aarch64.apk",
     "noarch/x-cmd-0.9.9-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/x-cmd-0.9.9-r0.apk",
     "x86_64/spinip-0.3.0-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/spinip-0.3.0-r0-x86_64.apk",
     "x86_64/spinip-0.4.1-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/spinip-0.4.1-r0-x86_64.apk",
-    "x86_64/token-actuary-0.1.2-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/token-actuary-0.1.2-r0-x86_64.apk"
+    "x86_64/token-actuary-0.1.2-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/token-actuary-0.1.2-r0-x86_64.apk",
+    "x86_64/zhhz-0.8.4-r0.apk": "https://github.com/x-cmd/apk/releases/download/x-cmd-0.9.9/zhhz-0.8.4-r0-x86_64.apk"
   }
 }
