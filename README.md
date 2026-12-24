@@ -12,6 +12,37 @@ public key do (a few KB). The `.apk` binaries are published as
 release assets, and the signed index records each package's SHA-256
 and points at the release where the package lives.
 
+
+## 能装什么
+
+| 包 | 版本 | 架构 | 干什么 |
+| --- | --- | --- | --- |
+| `x-cmd` | 0.9.9 | all | x-cmd 本体：一千多个命令行工具的引导器（POSIX shell 库） |
+| `spinip` | 0.4.1 | amd64 / arm64 | 把最快的边缘 IP 钉进 `/etc/hosts`（零守护进程的 Zig CLI） |
+| `token-actuary` | 0.1.2 | amd64 / arm64 | 审计 LLM API 的 token 与用量 |
+| `zhhz` | 0.8.4 | amd64 / arm64 | 简繁转换（纯 Rust 重写的 OpenCC） |
+
+```sh
+sudo apk add x-cmd          # 本体
+sudo apk add spinip         # 钉 IP
+sudo apk add token-actuary  # token 审计
+sudo apk add zhhz           # 简繁转换
+```
+
+装指定版本（索引里留着历史版本）：
+
+```sh
+sudo apk add spinip=0.3.0
+```
+
+## 怎么用
+
+- **x-cmd**（POSIX shell 库）：新 shell 里直接 `x --version`；当前 shell 里先
+  `. ~/.x-cmd.root/X`，之后 `x <命令>` 能调用上千个工具（`x gh`、`x jq`、`x curl`）。
+- **spinip**：零守护进程，测速后把最快的边缘 IP 写进 `/etc/hosts`（会改 hosts，需 root）。
+- **token-actuary**：`token-actuary --help` 看用法。
+- **zhhz**：`zhhz --from cn-s --to cn-tw <<< '简体中文'` → `簡體中文`。
+
 ---
 
 ## Install (Alpine)
@@ -35,6 +66,39 @@ Verify:
 ```sh
 x --version
 ```
+
+
+## What you can install
+
+| 包 | 版本 | 架构 | What it does |
+| --- | --- | --- | --- |
+| `x-cmd` | 0.9.9 | all | x-cmd itself: 一千多个命令行工具的引导器（POSIX shell 库） |
+| `spinip` | 0.4.1 | amd64 / arm64 | Speed-pin the fastest edge IPs into `/etc/hosts` (a zero-daemon Zig CLI) |
+| `token-actuary` | 0.1.2 | amd64 / arm64 | Audit LLM API tokens and usage |
+| `zhhz` | 0.8.4 | amd64 / arm64 | Simplified/Traditional Chinese conversion (a pure-Rust OpenCC reimplementation) |
+
+```sh
+sudo apk add x-cmd          # the toolkit itself
+sudo apk add spinip         # pin the fastest IPs
+sudo apk add token-actuary  # token audit
+sudo apk add zhhz           # Chinese conversion
+```
+
+A specific version (the index keeps history):
+
+```sh
+sudo apk add spinip=0.3.0
+```
+
+## How to use it
+
+- **x-cmd** (a POSIX shell library): `x --version` in a new shell; in the current one
+  run `. ~/.x-cmd.root/X` first, then `x <command>` reaches a thousand tools
+  (`x gh`, `x jq`, `x curl`).
+- **spinip**: zero daemon — benchmarks the edge endpoints and writes the fastest into
+  `/etc/hosts` (it modifies hosts, so it needs root).
+- **token-actuary**: see `token-actuary --help`.
+- **zhhz**: `zhhz --from cn-s --to cn-tw <<< '简体中文'` → `簡體中文`.
 
 ---
 
