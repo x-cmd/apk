@@ -55,7 +55,8 @@ for dir in "$ROOT"/*/; do
   # %ARCH% → 实际架构（mkndx 不支持 ${arch}）
   spec="$SPEC"
   spec="$(printf '%s' "$spec" | sed "s#%ARCH%#$arch#g")"
-  apk mkndx --pkgname-spec "$spec" -o "$OUT/$arch/APKINDEX.tar.gz" $pkgs
+  # 包本身可能没签名（我们自己打的包）⇒ 索引生成时容忍；客户端认的是**索引**的签名
+  apk mkndx --allow-untrusted --pkgname-spec "$spec" -o "$OUT/$arch/APKINDEX.tar.gz" $pkgs
   # 索引签名 ⇒ 客户端不需要 --allow-untrusted
   apk adbsign --allow-untrusted --sign-key "$KEY" "$OUT/$arch/APKINDEX.tar.gz"
   echo "   → $OUT/$arch/APKINDEX.tar.gz"
