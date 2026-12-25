@@ -2,11 +2,14 @@
 #
 # 平台：
 #   alpine-latest（apk-tools 3.x）
-#   alpine-3.22  （apk-tools 2.x —— 老客户端也认我们的 v2 索引）
 #   linux-arm64   （arm64 容器）
 #
-# 注：索引与包**还没官方签名**（官方私钥在 environment secret 里），
-#     所以客户端要 --allow-untrusted。签名轮之后可以去掉这个参数。
+# 注：索引是 **v3 且已签名**（公钥在 /etc/apk/keys）⇒ 客户端**不需要**
+#     --allow-untrusted。少了公钥就会验签失败 —— 那正是我们要的失败。
+#
+# 为什么没有 alpine 3.22：v3 索引要 apk-tools 3.x（Alpine 3.23+）。
+# 3.19–3.22 的 apk-tools 2.14 只认 v2 索引，而 v2 索引没法指向 release
+# 的包 ⇒ 这批用户用不了本方案（README 已写明要求 Alpine 3.23+）。
 name: e2e
 
 on:
@@ -27,55 +30,25 @@ jobs:
       - name: 装依赖
         run: apk add --no-cache curl ca-certificates git bash
 
-      - name: 配源并安装
+      - name: 配源并安装（索引带签名 ⇒ 不加 --allow-untrusted）
         run: |
           set -e
           mkdir -p /etc/apk/keys
           curl -fsSL https://www.x-cmd.com/apk/keys/x-cmd-official-signkey.rsa.pub \
             -o /etc/apk/keys/x-cmd-official-signkey.rsa.pub
           echo "https://www.x-cmd.com/apk/" > /etc/apk/repositories
-          apk update --allow-untrusted
-          apk add --allow-untrusted spinip token-actuary zhhz
+          apk update
+          apk add spinip token-actuary zhhz
 
       - name: 跑起来并断言
         run: |
           set -e
-          sh tools/assert-version.sh spinip 0.4.1
+          sh tools/assert-version.sh spinip 0.5.0
           sh tools/assert-version.sh token-actuary 0.1.2
           sh tools/assert-version.sh zhhz zhhz
           printf '简体中文\n' | zhhz --from cn-s --to cn-tw > /tmp/out.txt
           grep -q '簡體中文' /tmp/out.txt || { echo "FAIL: 转换结果不对：$(cat /tmp/out.txt)"; exit 1; }
           echo "OK: zhhz 转换 简体中文 → $(cat /tmp/out.txt)"
-
-  alpine-3-22:
-    runs-on: ubuntu-latest
-    container:
-      image: public.ecr.aws/docker/library/alpine:3.22
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: 装依赖
-        run: apk add --no-cache curl ca-certificates git bash
-
-      - name: 配源并安装（老客户端 apk-tools 2.x）
-        run: |
-          set -e
-          mkdir -p /etc/apk/keys
-          curl -fsSL https://www.x-cmd.com/apk/keys/x-cmd-official-signkey.rsa.pub \
-            -o /etc/apk/keys/x-cmd-official-signkey.rsa.pub
-          echo "https://www.x-cmd.com/apk/" > /etc/apk/repositories
-          apk update --allow-untrusted
-          apk add --allow-untrusted spinip token-actuary zhhz
-
-      - name: 跑起来并断言
-        run: |
-          set -e
-          sh tools/assert-version.sh spinip 0.4.1
-          sh tools/assert-version.sh token-actuary 0.1.2
-          sh tools/assert-version.sh zhhz zhhz
-          printf '简体中文\n' | zhhz --from cn-s --to cn-tw > /tmp/out.txt
-          grep -q '簡體中文' /tmp/out.txt || { echo "FAIL: 转换结果不对：$(cat /tmp/out.txt)"; exit 1; }
-          echo "OK: apk-tools 2.x 也跑通了"
 
   linux-arm64:
     runs-on: ubuntu-latest
@@ -96,9 +69,9 @@ jobs:
               mkdir -p /etc/apk/keys
               curl -fsSL https://www.x-cmd.com/apk/keys/x-cmd-official-signkey.rsa.pub -o /etc/apk/keys/x-cmd-official-signkey.rsa.pub
               echo "https://www.x-cmd.com/apk/" > /etc/apk/repositories
-              apk update --allow-untrusted
-              apk add --allow-untrusted spinip token-actuary zhhz
-              sh tools/assert-version.sh spinip 0.4.1
+              apk update
+              apk add spinip token-actuary zhhz
+              sh tools/assert-version.sh spinip 0.5.0
               sh tools/assert-version.sh token-actuary 0.1.2
               sh tools/assert-version.sh zhhz zhhz
               printf "简体中文\n" | zhhz --from cn-s --to cn-tw > /tmp/out.txt
