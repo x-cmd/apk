@@ -27,6 +27,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 预拉镜像（公共 registry 限流是常事 ⇒ 重试）
+        run: |
+          for i in 1 2 3 4 5; do
+            docker pull public.ecr.aws/docker/library/alpine:latest && break
+            echo "拉取失败（第 $i 次）"; sleep $((i * 10))
+          done
+
       - name: 装依赖
         run: apk add --no-cache curl ca-certificates git bash
 
