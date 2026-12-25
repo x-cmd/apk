@@ -87,6 +87,7 @@ jobs:
       - name: 更新映射表（协议路径 → release 资产）
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
           set -e
           python3 - <<'PY'
@@ -113,5 +114,3 @@ jobs:
           p.write_text(json.dumps(d, indent=2) + "\n")
           print(f"映射 {len(mapping)} 条")
           PY
-        env:
-          TAG: ${{ inputs.tag }}
