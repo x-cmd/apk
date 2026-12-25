@@ -142,3 +142,9 @@ jobs:
           p.write_text(json.dumps(d, indent=2) + "\n")
           print(f"映射 {len(mapping)} 条")
           PY
+          # 映射表不进仓 ⇒ 客户端 302 不到包（索引里明明有那个版本）
+          git config user.name "edwinjhlee"
+          git config user.email "edwin.jh.lee@gmail.com"
+          git add packages.json
+          git commit -m "apk：映射表补上 pkgbuild 的产物" || exit 0
+          git push origin HEAD:main
