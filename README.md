@@ -42,7 +42,7 @@ apk add spinip=0.3.0-r0
 ```
 
 （Alpine 默认就是 root，不需要 `sudo`；镜像自带 `wget`，不需要 `curl`。
- `--allow-untrusted` 的原因见下面「为什么需要 --allow-untrusted」。）
+ 索引已签名 ⇒ 不需要 `--allow-untrusted`。）
 
 ## 怎么用
 
@@ -67,7 +67,7 @@ wget -O /etc/apk/keys/x-cmd-official-signkey.rsa.pub \
 echo "https://www.x-cmd.com/apk/" >> /etc/apk/repositories
 
 # 3. Refresh the index (the repository is not signed with the official
-#    key yet, so apk needs --allow-untrusted)
+#    signed, so no --allow-untrusted is needed)
 apk update
 
 # 4. Install
