@@ -42,14 +42,32 @@ jobs:
           mkdir -p dist/pkgs
           gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" \
             --pattern '*.apk' --dir dist/pkgs
-          # 资产名：<name>-<version>-r0-<arch>.apk ⇒ 架构在末尾
+          # 资产名两种形态：
+          #   <name>-<version>-r0-<arch>.apk   架构包
+          #   <name>-<version>-r0.apk          noarch 包（客户端只读架构目录 ⇒ 每个架构目录都要有一份）
+          arches=""
           for f in dist/pkgs/*.apk; do
             base="$(basename "$f")"
-            arch="${base##*-}"            # x86_64
-            rest="${base%-*}"             # spinip-0.4.1-r0
-            mkdir -p "dist/arch/$arch"
-            cp "$f" "dist/arch/$arch/$rest"
-            echo "  $arch ← $base"
+            stem="${base%.apk}"
+            case "$stem" in
+              *-r0-*)
+                arch="${stem##*-}"          # x86_64
+                rest="${stem%-*}"           # <name>-<version>-r0
+                mkdir -p "dist/arch/$arch"
+                cp "$f" "dist/arch/$arch/$stem.apk"
+                arches="$arches $arch"
+                echo "  $arch ← $base"
+                ;;
+              *-r0)
+                noarch="$noarch $base"       # noarch 包：稍后复制进每个架构目录
+                echo "  noarch ← $base"
+                ;;
+            esac
+          done
+          for f in $noarch; do
+            for arch in $arches; do
+              cp "dist/pkgs/$f" "dist/arch/$arch/$f"
+            done
           done
           ls dist/arch/*/ | head -20
 
