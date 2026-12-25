@@ -130,8 +130,9 @@ jobs:
               if not fn.endswith(".apk"):
                   continue
               # 资产名：<name>-<version>-r0-<arch>.apk
-              arch = fn.rsplit("-", 1)[1]
-              rest = fn[: -(len(arch) + 1)]          # <name>-<version>-r0
+              stem = fn[:-len(".apk")]          # 去掉后缀，否则架构名会带上 .apk
+              arch = stem.rsplit("-", 1)[1]
+              rest = stem[: -(len(arch) + 1)]        # <name>-<version>-r0
               version = rest.rsplit("-", 1)[1]        # r0
               name = rest[: -(len(version) + 1)]      # <name>
               mapping[f"{arch}/{name}-{version}.apk"] = base + fn
