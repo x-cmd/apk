@@ -18,7 +18,7 @@ and points at the release where the package lives.
 | 包 | 版本 | 架构 | 干什么 |
 | --- | --- | --- | --- |
 | `x-cmd` | 0.9.9 | all | x-cmd 本体：一千多个命令行工具的引导器（POSIX shell 库） |
-| `spinip` | 0.4.1 | amd64 / arm64 | 把最快的边缘 IP 钉进 `/etc/hosts`（零守护进程的 Zig CLI） |
+| `spinip` | 0.5.0 | amd64 / arm64 | 把最快的边缘 IP 钉进 `/etc/hosts`（零守护进程的 Zig CLI） |
 | `token-actuary` | 0.1.2 | amd64 / arm64 | 审计 LLM API 的 token 与用量 |
 | `zhhz` | 0.8.4 | amd64 / arm64 | 简繁转换（纯 Rust 重写的 OpenCC） |
 
@@ -96,7 +96,7 @@ x --version
 | 包 | 版本 | 架构 | What it does |
 | --- | --- | --- | --- |
 | `x-cmd` | 0.9.9 | all | x-cmd itself: 一千多个命令行工具的引导器（POSIX shell 库） |
-| `spinip` | 0.4.1 | amd64 / arm64 | Speed-pin the fastest edge IPs into `/etc/hosts` (a zero-daemon Zig CLI) |
+| `spinip` | 0.5.0 | amd64 / arm64 | Speed-pin the fastest edge IPs into `/etc/hosts` (a zero-daemon Zig CLI) |
 | `token-actuary` | 0.1.2 | amd64 / arm64 | Audit LLM API tokens and usage |
 | `zhhz` | 0.8.4 | amd64 / arm64 | Simplified/Traditional Chinese conversion (a pure-Rust OpenCC reimplementation) |
 
