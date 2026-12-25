@@ -1,0 +1,117 @@
+# 重建并签名 apk 的 **v3 索引**。
+#
+# 为什么是 v3：v2 索引没有「包在哪」的字段 —— 客户端按「索引所在目录 +
+# <name>-<version>.apk」拼 URL，包就必须在索引旁边（只能进 git 仓）。
+# v3 索引（apk mkndx）的 pkgname-spec 可以是绝对 URL ⇒ 包放 release。
+#
+# 为什么 spec 指向 worker 而不是 release：mkndx 要求**变量在最后一个路径段的
+# 开头**（"https://host/<arch>/${name}-${version}.apk" 合法，
+# "https://host/<arch>-${name}-${version}.apk" 非法）⇒ 想让每个架构指向不同的
+# release 资产（资产名扁平、同名会互相覆盖），就得让架构占一个目录，
+# 那个目录由 worker 解析（302 到 release）。
+#
+# 产物：
+#   <arch>/APKINDEX.tar.gz   v3 索引（已签名）⇒ 客户端不需要 --allow-untrusted
+#   packages.json            映射表：<arch>/<name>-<version>.apk → release 资产
+#
+# 密钥：仓库级 secret X_CMD_APK_SIGN_KEY（私钥 PEM）—— 私钥只在 CI 里。
+name: apk-index
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "包所在的 release tag"
+        required: true
+        default: x-cmd-0.9.9
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 取 release 里的包（按架构归类）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p dist/pkgs
+          gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" \
+            --pattern '*.apk' --dir dist/pkgs
+          # 资产名：<arch>-<name>-<version>.apk ⇒ 按前缀分目录
+          for f in dist/pkgs/*.apk; do
+            base="$(basename "$f")"
+            arch="${base%%-*}"
+            rest="${base#*-}"
+            name="${rest%%-*}"
+            mkdir -p "dist/arch/$arch"
+            cp "$f" "dist/arch/$arch/$rest"
+            echo "  $arch ← $base"
+          done
+          ls dist/arch/*/ | head -20
+
+      - name: 生成并签名 v3 索引
+        env:
+          X_CMD_APK_SIGN_KEY: ${{ secrets.X_CMD_APK_SIGN_KEY }}
+        run: |
+          set -e
+          docker run --rm --platform linux/amd64 \
+            -e X_CMD_APK_SIGN_KEY \
+            -v "$PWD/dist/arch:/pkgs" -v "$PWD/dist/idx:/idx" \
+            -v "$PWD/tools:/tools:ro" \
+            public.ecr.aws/docker/library/alpine:latest sh -c '
+              apk add --no-cache openssl >/dev/null 2>&1
+              sh /tools/make-index.sh /pkgs \
+                "https://www.x-cmd.com/apk/%ARCH%/\${name}-\${version}.apk" /idx
+            '
+          ls -R dist/idx | head -20
+
+      - name: 提交索引
+        run: |
+          set -e
+          for d in dist/idx/*/; do
+            arch="$(basename "$d")"
+            mkdir -p "$arch"
+            cp "$d/APKINDEX.tar.gz" "$arch/APKINDEX.tar.gz"
+          done
+          git config user.name "edwinjhlee"
+          git config user.email "edwin.jh.lee@gmail.com"
+          git add -A
+          git commit -m "apk：重建 v3 索引（签名，包在 release）" || exit 0
+          git push origin HEAD:main
+
+      - name: 更新映射表（协议路径 → release 资产）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          tag = os.environ.get("TAG", "x-cmd-0.9.9")
+          out = subprocess.run(["gh", "release", "view", tag, "--repo", os.environ["GITHUB_REPOSITORY"],
+                               "--json", "assets"], capture_output=True, text=True, check=True).stdout
+          assets = json.loads(out)["assets"]
+          base = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/"
+          mapping = {}
+          for a in assets:
+              fn = a["name"]
+              if not fn.endswith(".apk"):
+                  continue
+              arch, rest = fn.split("-", 1)
+              name = rest.rsplit("-", 1)[0]      # 去掉 -r0
+              version = rest.rsplit("-", 1)[1]   # r0
+              ver = name.split("-", 1)[1] if "-" in name else name
+              mapping[f"{arch}/{name}-{version}.apk"] = base + fn
+          p = pathlib.Path("packages.json")
+          d = json.loads(p.read_text()) if p.exists() else {"apk": {}}
+          d["apk"].update(mapping)
+          d["apk"] = dict(sorted(d["apk"].items()))
+          p.write_text(json.dumps(d, indent=2) + "\n")
+          print(f"映射 {len(mapping)} 条")
+          PY
+        env:
+          TAG: ${{ inputs.tag }}
