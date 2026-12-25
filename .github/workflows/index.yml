@@ -1,77 +1,74 @@
-# 重建并签名 apk 的 **v3 索引**。
+# 把**工厂造好的包**收进 apk 生态：建 v3 索引 → 签索引 → 收录。
 #
-# 为什么是 v3：v2 索引没有「包在哪」的字段 —— 客户端按「索引所在目录 +
-# <name>-<version>.apk」拼 URL，包就必须在索引旁边（只能进 git 仓）。
-# v3 索引（apk mkndx）的 pkgname-spec 可以是绝对 URL ⇒ 包放 release。
+# 分工：
+#   工厂（x-cmd-pkgbuild/<pkg>）造包 —— **不签名**（apk 的客户端只验索引；
+#   包的签名段是格式要求，不要求是我们的钥匙）。
+#   本仓只负责：取包 → 建 v3 索引 → 签索引 → 收录。
 #
-# 为什么 spec 指向 worker 而不是 release：mkndx 要求**变量在最后一个路径段的
-# 开头**（"https://host/<arch>/${name}-${version}.apk" 合法，
-# "https://host/<arch>-${name}-${version}.apk" 非法）⇒ 想让每个架构指向不同的
-# release 资产（资产名扁平、同名会互相覆盖），就得让架构占一个目录，
-# 那个目录由 worker 解析（302 到 release）。
+# **按事实循环**：包名不在 workflow 里 —— 事实（x-cmd/pkgbuild 的 metadata）说
+# 有哪些包、哪些版本、什么格式、sha256 是多少。加一个包，这儿一个字都不用改。
+#
+# 为什么要 **v3** 索引（apk mkndx）：v2 索引没有「包在哪」的字段 ——
+# 客户端按「索引所在目录 + <name>-<version>.apk」拼 URL，包就必须在索引旁边
+# （只能进 git 仓）。v3 索引的 pkgname-spec 可以是绝对 URL ⇒ 包放 release。
 #
 # 产物：
 #   <arch>/APKINDEX.tar.gz   v3 索引（已签名）⇒ 客户端不需要 --allow-untrusted
-#   packages.json            映射表：<arch>/<name>-<version>.apk → release 资产
+#   packages.json            映射表：<arch>/<名>-<版本>.apk → release 资产
 #
 # 密钥：仓库级 secret X_CMD_APK_SIGN_KEY（私钥 PEM）—— 私钥只在 CI 里。
 name: apk-index
 
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "包所在的 release tag"
-        required: true
-        default: spinip-0.5.0
+  schedule:
+    - cron: "37 4 * * *"
 
 permissions:
   contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
-      - name: 取 release 里的包（按架构归类）
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: 取事实（谁造了什么包）
         run: |
           set -e
-          mkdir -p dist/pkgs
-          gh release download "${{ inputs.tag }}" --repo "x-cmd-pkgbuild/spinip" \
-            --pattern '*.apk' --dir dist/pkgs || true
-          # 历史产物仍在本仓的 release 里（迁移完就能去掉这一条）
-          gh release download "x-cmd-0.9.9" --repo "$GITHUB_REPOSITORY" \
-            --pattern '*.apk' --dir dist/pkgs || true
-          # 资产名两种形态：
-          #   <name>-<version>-r0-<arch>.apk   架构包
-          #   <name>-<version>-r0.apk          noarch 包（客户端只读架构目录 ⇒ 每个架构目录都要有一份）
-          arches=""
-          for f in dist/pkgs/*.apk; do
-            base="$(basename "$f")"
-            stem="${base%.apk}"
-            case "$stem" in
-              *-r0-*)
-                arch="${stem##*-}"          # x86_64
-                rest="${stem%-*}"           # <name>-<version>-r0
-                mkdir -p "dist/arch/$arch"
-                cp "$f" "dist/arch/$arch/$stem.apk"
-                arches="$arches $arch"
-                echo "  $arch ← $base"
-                ;;
-              *-r0)
-                noarch="$noarch $base"       # noarch 包：稍后复制进每个架构目录
-                echo "  noarch ← $base"
-                ;;
-            esac
-          done
-          for f in $noarch; do
-            for arch in $arches; do
-              cp "dist/pkgs/$f" "dist/arch/$arch/$f"
-            done
-          done
+          curl -fsSL https://raw.githubusercontent.com/x-cmd/pkgbuild/main/metadata/packages.json \
+            -o /tmp/facts.json
+          python3 -c "import json;d=json.load(open('/tmp/facts.json'));print('包：',', '.join(sorted(d.get('packages',{}))))"
+
+      - name: 取包（按事实，核 sha256，按架构分目录）
+        run: |
+          set -e
+          mkdir -p dist/arch
+          python3 - <<'PY'
+          import hashlib, json, pathlib, urllib.request
+          facts = json.load(open("/tmp/facts.json"))
+          def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+          for pkg, p in facts.get("packages", {}).items():
+              for rel in p.get("releases", []):
+                  for a in rel.get("assets", []):
+                      if a.get("format") != "apk":
+                          continue
+                      arch = a.get("arch")
+                      if not arch:
+                          continue
+                      d = pathlib.Path("dist/arch") / arch
+                      d.mkdir(parents=True, exist_ok=True)
+                      dest = d / a["file"]
+                      if not dest.exists():
+                          print("取", pkg, a["file"])
+                          with urllib.request.urlopen(a["download"], timeout=300) as r:
+                              dest.write_bytes(r.read())
+                      want = a.get("sha256")
+                      if want and sha(dest) != want:
+                          raise SystemExit(f"sha256 不符：{a['file']}")
+          PY
           ls dist/arch/*/ | head -20
 
       - name: 生成并签名 v3 索引
@@ -80,18 +77,14 @@ jobs:
         run: |
           set -e
           mkdir -p dist/idx
-          ls -R dist/arch | head -20
           docker run --rm --platform linux/amd64 \
             -e X_CMD_APK_SIGN_KEY \
             -v "$PWD/dist/arch:/pkgs" -v "$PWD/dist/idx:/idx" \
             -v "$PWD/tools:/tools:ro" \
             public.ecr.aws/docker/library/alpine:latest sh -c '
-              set -x
               apk add --no-cache openssl
-              ls -R /pkgs
               sh /tools/make-index.sh /pkgs \
                 "https://www.x-cmd.com/apk/%ARCH%/\${name}-\${version}.apk" /idx
-              ls -R /idx
             '
           ls -R dist/idx | head -20
 
@@ -109,43 +102,24 @@ jobs:
           git config user.email "edwin.jh.lee@gmail.com"
           git add -A
           git commit -m "apk：重建 v3 索引（签名，包在 release）" || exit 0
+          git pull -q --rebase origin main || true
           git push origin HEAD:main
 
-      - name: 更新映射表（协议路径 → release 资产）
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+      - name: 更新映射表（协议路径 → 工厂 release 的资产）
         run: |
           set -e
-          python3 - <<'PY'
-          import json, os, pathlib, subprocess
-          tag = os.environ.get("TAG", "x-cmd-0.9.9")
-          out = subprocess.run(["gh", "release", "view", tag, "--repo", "x-cmd-pkgbuild/spinip",
-                               "--json", "assets"], capture_output=True, text=True, check=True).stdout
-          assets = json.loads(out)["assets"]
-          base = f"https://github.com/x-cmd-pkgbuild/spinip/releases/download/{tag}/"
-          mapping = {}
-          for a in assets:
-              fn = a["name"]
-              if not fn.endswith(".apk"):
-                  continue
-              # 资产名：<name>-<version>-r0-<arch>.apk
-              stem = fn[:-len(".apk")]          # 去掉后缀，否则架构名会带上 .apk
-              arch = stem.rsplit("-", 1)[1]
-              rest = stem[: -(len(arch) + 1)]        # <name>-<version>-r0
-              version = rest.rsplit("-", 1)[1]        # r0
-              name = rest[: -(len(version) + 1)]      # <name>
-              mapping[f"{arch}/{name}-{version}.apk"] = base + fn
-          p = pathlib.Path("packages.json")
-          d = json.loads(p.read_text()) if p.exists() else {"apk": {}}
-          d["apk"].update(mapping)
-          d["apk"] = dict(sorted(d["apk"].items()))
-          p.write_text(json.dumps(d, indent=2) + "\n")
-          print(f"映射 {len(mapping)} 条")
-          PY
-          # 映射表不进仓 ⇒ 客户端 302 不到包（索引里明明有那个版本）
+          python3 tools/publish-signed.py \
+            --facts /tmp/facts.json \
+            --format apk --sign none \
+            --repo-owner x-cmd-pkgbuild \
+            --stage dist/stage \
+            --out packages.json --section apk
+
+      - name: 提交映射表
+        run: |
           git config user.name "edwinjhlee"
           git config user.email "edwin.jh.lee@gmail.com"
           git add packages.json
-          git commit -m "apk：映射表补上 pkgbuild 的产物" || exit 0
+          git commit -m "apk：映射表指向工厂的产物" || exit 0
+          git pull -q --rebase origin main || true
           git push origin HEAD:main
