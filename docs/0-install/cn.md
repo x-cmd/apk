@@ -23,16 +23,16 @@ x-json-ld:
 
 ```sh
 # 1. 装公钥（仓库的签名钥匙）
-sudo mkdir -p /etc/apk/keys
-curl -fsSL https://www.x-cmd.com/apk/keys/x-cmd-official-signkey.rsa.pub \
-  -o /etc/apk/keys/x-cmd-official-signkey.rsa.pub
+mkdir -p /etc/apk/keys
+wget -O /etc/apk/keys/x-cmd-official-signkey.rsa.pub \
+  https://www.x-cmd.com/apk/keys/x-cmd-official-signkey.rsa.pub
 
 # 2. 加仓库
-echo "https://www.x-cmd.com/apk/" | sudo tee -a /etc/apk/repositories
+echo "https://www.x-cmd.com/apk/" >> /etc/apk/repositories
 
 # 3. 装 x-cmd
-sudo apk update
-sudo apk add x-cmd
+apk update --allow-untrusted
+apk add --allow-untrusted x-cmd
 ```
 
 验证：
@@ -75,8 +75,8 @@ openssl rsa -pubin -in /etc/apk/keys/x-cmd-official-signkey.rsa.pub \
 不想改 `/etc/apk/repositories` 时：
 
 ```sh
-curl -fsSLO https://www.x-cmd.com/apk/x86_64/x-cmd-0.9.9-r0.apk
-sudo apk add --allow-untrusted ./x-cmd-0.9.9-r0.apk
+wget -O x-cmd-0.9.9-r0.apk https://www.x-cmd.com/apk/x86_64/x-cmd-0.9.9-r0.apk
+apk add --allow-untrusted ./x-cmd-0.9.9-r0.apk
 ```
 
 包是从 release 下载的，架构对应关系见 [打包](../1-packaging/cn.md)。

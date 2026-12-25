@@ -24,16 +24,16 @@ key, add the repository, install the package.
 
 ```sh
 # 1. Install the public key (the repository's signing key)
-sudo mkdir -p /etc/apk/keys
-curl -fsSL https://www.x-cmd.com/apk/keys/x-cmd-official-signkey.rsa.pub \
-  -o /etc/apk/keys/x-cmd-official-signkey.rsa.pub
+mkdir -p /etc/apk/keys
+wget -O /etc/apk/keys/x-cmd-official-signkey.rsa.pub \
+  https://www.x-cmd.com/apk/keys/x-cmd-official-signkey.rsa.pub
 
 # 2. Add the repository
-echo "https://www.x-cmd.com/apk/" | sudo tee -a /etc/apk/repositories
+echo "https://www.x-cmd.com/apk/" >> /etc/apk/repositories
 
 # 3. Install x-cmd
-sudo apk update
-sudo apk add x-cmd
+apk update --allow-untrusted
+apk add --allow-untrusted x-cmd
 ```
 
 Verify:
@@ -79,8 +79,8 @@ wrong order, install the key and re-run `apk update`.
 If you would rather not touch `/etc/apk/repositories`:
 
 ```sh
-curl -fsSLO https://www.x-cmd.com/apk/x86_64/x-cmd-0.9.9-r0.apk
-sudo apk add --allow-untrusted ./x-cmd-0.9.9-r0.apk
+wget -O x-cmd-0.9.9-r0.apk https://www.x-cmd.com/apk/x86_64/x-cmd-0.9.9-r0.apk
+apk add --allow-untrusted ./x-cmd-0.9.9-r0.apk
 ```
 
 Packages are downloaded from releases; see

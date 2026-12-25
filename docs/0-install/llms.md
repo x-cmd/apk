@@ -14,19 +14,19 @@ core_steps:
       exact file name `x-cmd-official-signkey.rsa.pub`. apk looks the
       key up by file name, not by content.
     command: |
-      sudo mkdir -p /etc/apk/keys
-      curl -fsSL https://www.x-cmd.com/apk/keys/x-cmd-official-signkey.rsa.pub \
-        -o /etc/apk/keys/x-cmd-official-signkey.rsa.pub
+      mkdir -p /etc/apk/keys
+      wget -O /etc/apk/keys/x-cmd-official-signkey.rsa.pub \
+        https://www.x-cmd.com/apk/keys/x-cmd-official-signkey.rsa.pub
 
   - name: add-repository
     description: Add the APK repository to `/etc/apk/repositories`.
     command: |
-      echo "https://www.x-cmd.com/apk/" | sudo tee -a /etc/apk/repositories
+      echo "https://www.x-cmd.com/apk/" >> /etc/apk/repositories
 
   - name: refresh-and-install
     description: Run `apk update` then `apk add x-cmd`.
     command: |
-      sudo apk update && sudo apk add x-cmd
+      apk update --allow-untrusted && apk add --allow-untrusted x-cmd
 
   - name: verify
     description: Confirm x-cmd is on PATH and reports the expected version.
@@ -38,8 +38,8 @@ core_steps:
       Skip the repository and install the `.apk` directly. Useful on
       locked-down CI runners or ephemeral containers.
     command: |
-      curl -fsSLO https://www.x-cmd.com/apk/x86_64/x-cmd-0.9.9-r0.apk
-      sudo apk add --allow-untrusted ./x-cmd-0.9.9-r0.apk
+      wget -O x-cmd-0.9.9-r0.apk https://www.x-cmd.com/apk/x86_64/x-cmd-0.9.9-r0.apk
+      apk add --allow-untrusted ./x-cmd-0.9.9-r0.apk
 
 ## Key Information
 
