@@ -42,12 +42,11 @@ jobs:
           mkdir -p dist/pkgs
           gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" \
             --pattern '*.apk' --dir dist/pkgs
-          # 资产名：<arch>-<name>-<version>.apk ⇒ 按前缀分目录
+          # 资产名：<name>-<version>-r0-<arch>.apk ⇒ 架构在末尾
           for f in dist/pkgs/*.apk; do
             base="$(basename "$f")"
-            arch="${base%%-*}"
-            rest="${base#*-}"
-            name="${rest%%-*}"
+            arch="${base##*-}"            # x86_64
+            rest="${base%-*}"             # spinip-0.4.1-r0
             mkdir -p "dist/arch/$arch"
             cp "$f" "dist/arch/$arch/$rest"
             echo "  $arch ← $base"
@@ -73,6 +72,8 @@ jobs:
       - name: 提交索引
         run: |
           set -e
+          # 容器里是 root 写的 ⇒ 属主改回 runner，不然下一步写不动
+          sudo chown -R "$(id -u):$(id -g)" dist
           for d in dist/idx/*/; do
             arch="$(basename "$d")"
             mkdir -p "$arch"
@@ -102,10 +103,11 @@ jobs:
               fn = a["name"]
               if not fn.endswith(".apk"):
                   continue
-              arch, rest = fn.split("-", 1)
-              name = rest.rsplit("-", 1)[0]      # 去掉 -r0
-              version = rest.rsplit("-", 1)[1]   # r0
-              ver = name.split("-", 1)[1] if "-" in name else name
+              # 资产名：<name>-<version>-r0-<arch>.apk
+              arch = fn.rsplit("-", 1)[1]
+              rest = fn[: -(len(arch) + 1)]          # <name>-<version>-r0
+              version = rest.rsplit("-", 1)[1]        # r0
+              name = rest[: -(len(version) + 1)]      # <name>
               mapping[f"{arch}/{name}-{version}.apk"] = base + fn
           p = pathlib.Path("packages.json")
           d = json.loads(p.read_text()) if p.exists() else {"apk": {}}
