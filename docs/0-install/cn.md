@@ -31,9 +31,15 @@ wget -O /etc/apk/keys/x-cmd-official-signkey.rsa.pub \
 echo "https://www.x-cmd.com/apk/" >> /etc/apk/repositories
 
 # 3. 装 x-cmd
-apk update --allow-untrusted
-apk add --allow-untrusted x-cmd
+apk update
+apk add x-cmd
 ```
+
+**要求 Alpine 3.23+**（apk-tools 3.x）：本仓库发的是 **v3 索引**，
+索引带签名，所以**不需要** `--allow-untrusted`。
+（Alpine 3.19–3.22 的 apk-tools 2.x 只认 v2 索引，那种索引要求包必须挨着索引放，
+没法既把包放进 release 又兼容旧客户端 —— 所以旧 Alpine 用不了本仓库。）
+
 
 验证：
 
@@ -76,7 +82,7 @@ openssl rsa -pubin -in /etc/apk/keys/x-cmd-official-signkey.rsa.pub \
 
 ```sh
 wget -O x-cmd-0.9.9-r0.apk https://www.x-cmd.com/apk/x86_64/x-cmd-0.9.9-r0.apk
-apk add --allow-untrusted ./x-cmd-0.9.9-r0.apk
+apk add ./x-cmd-0.9.9-r0.apk
 ```
 
 包是从 release 下载的，架构对应关系见 [打包](../1-packaging/cn.md)。

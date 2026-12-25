@@ -32,9 +32,16 @@ wget -O /etc/apk/keys/x-cmd-official-signkey.rsa.pub \
 echo "https://www.x-cmd.com/apk/" >> /etc/apk/repositories
 
 # 3. Install x-cmd
-apk update --allow-untrusted
-apk add --allow-untrusted x-cmd
+apk update
+apk add x-cmd
 ```
+
+**Requires Alpine 3.23+** (apk-tools 3.x): this repository publishes a **v3
+index**, and the index is signed — so you do **not** need `--allow-untrusted`.
+(apk-tools 2.x on Alpine 3.19–3.22 only reads v2 indexes, and a v2 index
+requires the packages to sit right next to it, which cannot be combined with
+keeping the packages in a release.)
+
 
 Verify:
 
@@ -80,7 +87,7 @@ If you would rather not touch `/etc/apk/repositories`:
 
 ```sh
 wget -O x-cmd-0.9.9-r0.apk https://www.x-cmd.com/apk/x86_64/x-cmd-0.9.9-r0.apk
-apk add --allow-untrusted ./x-cmd-0.9.9-r0.apk
+apk add ./x-cmd-0.9.9-r0.apk
 ```
 
 Packages are downloaded from releases; see

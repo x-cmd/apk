@@ -26,7 +26,7 @@ core_steps:
   - name: refresh-and-install
     description: Run `apk update` then `apk add x-cmd`.
     command: |
-      apk update --allow-untrusted && apk add --allow-untrusted x-cmd
+      apk update && apk add x-cmd
 
   - name: verify
     description: Confirm x-cmd is on PATH and reports the expected version.
@@ -39,7 +39,7 @@ core_steps:
       locked-down CI runners or ephemeral containers.
     command: |
       wget -O x-cmd-0.9.9-r0.apk https://www.x-cmd.com/apk/x86_64/x-cmd-0.9.9-r0.apk
-      apk add --allow-untrusted ./x-cmd-0.9.9-r0.apk
+      apk add ./x-cmd-0.9.9-r0.apk
 
 ## Key Information
 
