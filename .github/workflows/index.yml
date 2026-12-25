@@ -58,14 +58,19 @@ jobs:
           X_CMD_APK_SIGN_KEY: ${{ secrets.X_CMD_APK_SIGN_KEY }}
         run: |
           set -e
+          mkdir -p dist/idx
+          ls -R dist/arch | head -20
           docker run --rm --platform linux/amd64 \
             -e X_CMD_APK_SIGN_KEY \
             -v "$PWD/dist/arch:/pkgs" -v "$PWD/dist/idx:/idx" \
             -v "$PWD/tools:/tools:ro" \
             public.ecr.aws/docker/library/alpine:latest sh -c '
-              apk add --no-cache openssl >/dev/null 2>&1
+              set -x
+              apk add --no-cache openssl
+              ls -R /pkgs
               sh /tools/make-index.sh /pkgs \
                 "https://www.x-cmd.com/apk/%ARCH%/\${name}-\${version}.apk" /idx
+              ls -R /idx
             '
           ls -R dist/idx | head -20
 
