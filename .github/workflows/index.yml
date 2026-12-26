@@ -35,6 +35,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 预拉镜像（公共 registry 限流是常事 ⇒ 重试）
+        run: |
+          set -e
+          for img in mirror.gcr.io/library/alpine:latest \
+                     public.ecr.aws/docker/library/alpine:latest; do
+            for i in 1 2 3 4 5; do
+              if docker pull "$img"; then break; fi
+              echo "拉 $img 失败（第 $i 次）"; sleep $((i * 10))
+            done
+          done
+
       - name: 取事实（谁造了什么包）
         run: |
           set -e
@@ -74,7 +85,7 @@ jobs:
             -e X_CMD_APK_SIGN_KEY \
             -v "$PWD/dist/arch:/pkgs" -v "$PWD/dist/idx:/idx" \
             -v "$PWD/tools:/tools:ro" \
-            public.ecr.aws/docker/library/alpine:latest sh -c '
+            mirror.gcr.io/library/alpine:latest sh -c '
               apk add --no-cache openssl
               sh /tools/make-index.sh /pkgs \
                 "https://www.x-cmd.com/apk/%ARCH%/\${name}-\${version}.apk" /idx
